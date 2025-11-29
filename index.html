@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -83,6 +83,20 @@
         z-index: 50;
         background-size: 100% 2px, 3px 100%;
         pointer-events: none;
+      }
+      #root:empty::after {
+        content: "INITIALIZING SYSTEM...";
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-family: 'Courier New', monospace;
+        color: #2dd4bf;
+        font-size: 24px;
+        animation: blink 1s infinite;
+      }
+      @keyframes blink {
+        50% { opacity: 0; }
       }
     </style>
   <script type="importmap">

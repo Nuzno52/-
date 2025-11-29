@@ -1,9 +1,11 @@
-export enum Page {
-  ABOUT = 'ABOUT',
-  PROJECTS = 'PROJECTS',
-  FEEDBACK = 'FEEDBACK',
-  CONSOLE = 'CONSOLE',
-}
+export type Page = 'ABOUT' | 'PROJECTS' | 'FEEDBACK' | 'CONSOLE';
+
+export const Page = {
+  ABOUT: 'ABOUT',
+  PROJECTS: 'PROJECTS',
+  FEEDBACK: 'FEEDBACK',
+  CONSOLE: 'CONSOLE',
+} as const;
 
 export interface Project {
   id: number;

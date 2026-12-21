@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCII Survivor — Поляна</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    color: #c8c8d0;
+    font-family: 'Courier New', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrap { position: relative; }
+  canvas {
+    display: block;
+    background: #0d0d14;
+    image-rendering: pixelated;
+    border: 1px solid #2a2a3a;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10,10,15,0.92);
+    pointer-events: none;
+  }
+  #overlay.hidden { display: none; }
+  .panel {
+    background: #14141f;
+    border: 1px solid #3a3a5a;
+    padding: 28px 36px;
+    text-align: center;
+    max-width: 720px;
+    pointer-events: auto;
+  }
+  .panel h1 { color: #7ee787; font-size: 28px; margin-bottom: 8px; letter-spacing: 2px; }
+  .panel h2 { color: #79c0ff; font-size: 20px; margin-bottom: 16px; }
+  .panel p { color: #8b949e; font-size: 13px; line-height: 1.7; margin-bottom: 14px; }
+  .panel .keys { color: #e3b341; font-size: 13px; line-height: 1.9; margin: 12px 0; }
+  .panel .keys b { color: #7ee787; }
+  .btn {
+    display: inline-block;
+    background: #21262d;
+    color: #7ee787;
+    border: 1px solid #3fb950;
+    padding: 10px 28px;
+    font-family: inherit;
+    font-size: 15px;
+    cursor: pointer;
+    margin: 6px;
+    transition: all 0.15s;
+  }
+  .btn:hover { background: #3fb950; color: #0a0a0f; }
+  .upgrades { display: flex; gap: 14px; justify-content: center; margin-top: 10px; }
+  .upg {
+    background: #1c1c2e;
+    border: 1px solid #3a3a5a;
+    padding: 16px 20px;
+    width: 200px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: left;
+  }
+  .upg:hover { border-color: #7ee787; background: #22223a; transform: translateY(-3px); }
+  .upg .uname { color: #7ee787; font-size: 15px; margin-bottom: 6px; }
+  .upg .udesc { color: #8b949e; font-size: 12px; line-height: 1.5; }
+  .upg .urarity { font-size: 11px; margin-top: 8px; }
+  .rarity-common { color: #8b949e; }
+  .rarity-rare { color: #79c0ff; }
+  .rarity-epic { color: #d2a8ff; }
+  #hud {
+    position: absolute;
+    top: 8px; left: 8px; right: 8px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    font-size: 13px;
+    text-shadow: 1px 1px 0 #000;
+  }
+  .hud-box { background: rgba(10,10,15,0.75); padding: 4px 10px; border: 1px solid #2a2a3a; }
+  .hpbar { display: inline-block; width: 120px; height: 10px; background: #2a1a1a; border: 1px solid #5a2a2a; vertical-align: middle; margin-left: 6px; }
+  .hpfill { height: 100%; background: #da3633; transition: width 0.2s; }
+  .xpbar { display: inline-block; width: 120px; height: 8px; background: #1a2a1a; border: 1px solid #2a5a2a; vertical-align: middle; margin-left: 6px; }
+  .xpfill { height: 100%; background: #3fb950; transition: width 0.2s; }
+  #boss-bar {
+    position: absolute;
+    top: 44px; left: 50%; transform: translateX(-50%);
+    width: 420px;
+    text-align: center;
+    pointer-events: none;
+    display: none;
+  }
+  #boss-bar.active { display: block; }
+  #boss-name { color: #ff7b72; font-size: 14px; margin-bottom: 3px; text-shadow: 1px 1px 0 #000; }
+  #boss-bar .hpbar { width: 100%; height: 12px; }
+  #boss-bar .hpfill { background: #ff7b72; }
+  #msg-log {
+    position: absolute;
+    bottom: 8px; left: 8px;
+    font-size: 12px;
+    pointer-events: none;
+    text-shadow: 1px 1px 0 #000;
+  }
+  #msg-log div { color: #8b949e; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="cv"></canvas>
+  <div id="hud">
+    <div class="hud-box">HP <span id="hp-text">100/100</span><div class="hpbar"><div class="hpfill" id="hpfill" style="width:100%"></div></div></div>
+    <div class="hud-box">УРОВЕНЬ <span id="lvl-text">1</span><div class="xpbar"><div class="xpfill" id="xpfill" style="width:0%"></div></div></div>
+    <div class="hud-box">ВРЕМЯ <span id="time-text">00:00</span> / 15:00</div>
+    <div class="hud-box">МОБОВ <span id="mob-text">0</span></div>
+  </div>
+  <div id="boss-bar">
+    <div id="boss-name">БOSS</div>
+    <div class="hpbar"><div class="hpfill" id="boss-hpfill" style="width:100%"></div></div>
+  </div>
+  <div id="msg-log"></div>
+  <div id="overlay">
+    <div class="panel" id="panel-start">
+      <h1>ASCII SURVIVOR</h1>
+      <p>Выживи 15 минут на поляне. Мобы становятся сильнее.<br>Боссы каждые 2 минуты. Собирай самоцветы, получай уровни,<br>выбирай способности. Найди торговца на карте!</p>
+      <div class="keys">
+        <b>WASD</b> / стрелки — движение<br>
+        <b>Мышь</b> — прицел, <b>ЛКМ</b> — атака в сторону курсора<br>
+        <b>Пробел</b> — dash (рывок)
+      </div>
+      <button class="btn" onclick="startGame()">НАЧАТЬ</button>
+    </div>
+    <div class="panel hidden" id="panel-levelup" style="display:none">
+      <h2>уровень <span id="lu-level"></span>! выберите способность</h2>
+      <div class="upgrades" id="upg-list"></div>
+    </div>
+    <div class="panel hidden" id="panel-end" style="display:none">
+      <h1 id="end-title">ВЫ ПОГИБЛИ</h1>
+      <p id="end-stats"></p>
+      <button class="btn" onclick="location.reload()">ЗАНОВО</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ═══════════════════════════════════════════════
+//  ASCII SURVIVOR — единый HTML-файл
+// ═══════════════════════════════════════════════
+
+// ---------- КОНСТАНТЫ ----------
+const COLS = 150, ROWS = 62;
+const CELL_W = 10, CELL_H = 16;
+const CV_W = COLS * CELL_W, CV_H = ROWS * CELL_H;
+const WORLD_W = 220, WORLD_H = 160; // размеры мира в клетках
+const SURVIVE_TIME = 15 * 60; // 15 минут в секундах
+const BOSS_INTERVAL = 120; // босс каждые 2 минуты
+
+const cv = document.getElementById('cv');
+cv.width = CV_W; cv.height = CV_H;
+const ctx = cv.getContext('2d');
+ctx.font = `${CELL_H}px "Courier New", monospace`;
+ctx.textBaseline = 'top';
+
+// подгонка под экран
+function fitCanvas() {
+  const scale = Math.min(window.innerWidth / CV_W, (window.innerHeight - 40) / CV_H);
+  cv.style.width = (CV_W * scale) + 'px';
+  cv.style.height = (CV_H * scale) + 'px';
+}
+window.addEventListener('resize', fitCanvas);
+fitCanvas();
+
+// ---------- УТИЛИТЫ ----------
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const TAU = Math.PI * 2;
+
+// ---------- ПАЛИТРА СИМВОЛОВ ----------
+const TERRAIN = {
+  grass:  { chars: ['"', "'", ',', '`', '.', '"', "'"], colors: ['#2d5a27','#35682e','#274d22','#3a7032','#2a5424'] },
+  tall:   { chars: ['♠','♣','Y','V','W'], colors: ['#3e7a34','#4a8a3e','#356b2c'] },
+  flower: { chars: ['*','✿','❀','·'], colors: ['#e3b341','#d2a8ff','#f0f6fc','#ff7b72'] },
+  tree:   { chars: ['♠','♣','♤','♧'], colors: ['#1e4d1a','#2a5f22','#173d14'] },
+  trunk:  { chars: ['│','┃','║'], colors: ['#5a3a1a','#6b4423'] },
+  rock:   { chars: ['▲','∆','◆','⬟'], colors: ['#6e7681','#8b949e','#54595f'] },
+  water:  { chars: ['~','≈','≋','~'], colors: ['#1f6feb','#2a7fd4','#1158c0','#3b8fe8'] },
+  sand:   { chars: ['.','·',',','`'], colors: ['#b8a05a','#c4ad68','#a89050'] },
+  mountain:{ chars: ['▲','∆','⛰','⌃'], colors: ['#54595f','#6e7681','#3d4148'] },
+};
+
+// ---------- ГЕНЕРАЦИЯ МИРА ----------
+const world = {
+  tiles: [], // [y][x] = { t: тип, ch: символ, c: цвет, variant }
+  w: WORLD_W, h: WORLD_H,
+};
+
+function generateWorld() {
+  world.tiles = [];
+  // базовая трава
+  for (let y = 0; y < world.h; y++) {
+    const row = [];
+    for (let x = 0; x < world.w; x++) {
+      const g = TERRAIN.grass;
+      row.push({ t: 'grass', ch: pick(g.chars), c: pick(g.colors) });
+    }
+    world.tiles.push(row);
+  }
+  // озеро
+  const lakeCx = randInt(30, world.w - 30), lakeCy = randInt(25, world.h - 25);
+  const lakeRx = randInt(10, 18), lakeRy = randInt(7, 12);
+  for (let y = 0; y < world.h; y++) {
+    for (let x = 0; x < world.w; x++) {
+      const dx = (x - lakeCx) / lakeRx, dy = (y - lakeCy) / lakeRy;
+      const d = dx * dx + dy * dy + rand(-0.15, 0.15);
+      if (d < 1) {
+        const w = TERRAIN.water;
+        world.tiles[y][x] = { t: 'water', ch: pick(w.chars), c: pick(w.colors) };
+      } else if (d < 1.35) {
+        const s = TERRAIN.sand;
+        world.tiles[y][x] = { t: 'sand', ch: pick(s.chars), c: pick(s.colors) };
+      }
+    }
+  }
+  // горы по краям карты
+  for (let i = 0; i < 900; i++) {
+    const edge = randInt(0, 3);
+    let x, y;
+    if (edge === 0) { x = randInt(0, world.w - 1); y = randInt(0, 6); }
+    else if (edge === 1) { x = randInt(0, world.w - 1); y = randInt(world.h - 7, world.h - 1); }
+    else if (edge === 2) { x = randInt(0, 6); y = randInt(0, world.h - 1); }
+    else { x = randInt(world.w - 7, world.w - 1); y = randInt(0, world.h - 1); }
+    const m = TERRAIN.mountain;
+    world.tiles[y][x] = { t: 'mountain', ch: pick(m.chars), c: pick(m.colors), solid: true };
+  }
+  // лесные массивы (деревья)
+  const groves = randInt(14, 20);
+  for (let gI = 0; gI < groves; gI++) {
+    const gx = randInt(10, world.w - 10), gy = randInt(10, world.h - 10);
+    const gr = randInt(3, 7);
+    for (let i = 0; i < gr * gr * 2; i++) {
+      const x = gx + randInt(-gr, gr), y = gy + randInt(-gr, gr);
+      if (x < 1 || y < 1 || x >= world.w - 1 || y >= world.h - 1) continue;
+      if (world.tiles[y][x].t === 'water' || world.tiles[y][x].t === 'sand') continue;
+      if (Math.random() < 0.55) {
+        const tr = TERRAIN.tree;
+        world.tiles[y][x] = { t: 'tree', ch: pick(tr.chars), c: pick(tr.colors), solid: true };
+      } else {
+        const tg = TERRAIN.tall;
+        world.tiles[y][x] = { t: 'tall', ch: pick(tg.chars), c: pick(tg.colors) };
+      }
+    }
+  }
+  // одиночные деревья и камни
+  for (let i = 0; i < 260; i++) {
+    const x = randInt(2, world.w - 3), y = randInt(2, world.h - 3);
+    const tt = world.tiles[y][x];
+    if (tt.t === 'water' || tt.t === 'sand' || tt.t === 'mountain') continue;
+    if (Math.random() < 0.6) {
+      const tr = TERRAIN.tree;
+      world.tiles[y][x] = { t: 'tree', ch: pick(tr.chars), c: pick(tr.colors), solid: true };
+    } else {
+      const r = TERRAIN.rock;
+      world.tiles[y][x] = { t: 'rock', ch: pick(r.chars), c: pick(r.colors), solid: true };
+    }
+  }
+  // цветы
+  for (let i = 0; i < 500; i++) {
+    const x = randInt(1, world.w - 2), y = randInt(1, world.h - 2);
+    const tt = world.tiles[y][x];
+    if (tt.t !== 'grass') continue;
+    const f = TERRAIN.flower;
+    world.tiles[y][x] = { t: 'flower', ch: pick(f.chars), c: pick(f.colors) };
+  }
+}
+
+function isSolid(x, y) {
+  x = Math.floor(x); y = Math.floor(y);
+  if (x < 0 || y < 0 || x >= world.w || y >= world.h) return true;
+  return !!world.tiles[y][x].solid;
+}
+function isWater(x, y) {
+  x = Math.floor(x); y = Math.floor(y);
+  if (x < 0 || y < 0 || x >= world.w || y >= world.h) return false;
+  return world.tiles[y][x].t === 'water';
+}
+
+// ---------- КАМЕРА ----------
+const camera = { x: 0, y: 0 };
+function updateCamera(target) {
+  camera.x = clamp(target.x - COLS / 2, 0, world.w - COLS);
+  camera.y = clamp(target.y - ROWS / 2, 0, world.h - ROWS);
+}
+
+// ---------- РЕНДЕР ----------
+// Буфер: для каждой клетки { ch, color }
+const buffer = [];
+for (let y = 0; y < ROWS; y++) {
+  buffer.push(new Array(COLS).fill(null).map(() => ({ ch: ' ', c: '#000' })));
+}
+function put(sx, sy, ch, color) {
+  sx = Math.floor(sx); sy = Math.floor(sy);
+  if (sx < 0 || sy < 0 || sx >= COLS || sy >= ROWS) return;
+  buffer[sy][sx].ch = ch;
+  buffer[sy][sx].c = color;
+}
+function flush() {
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const cell = buffer[y][x];
+      if (cell.ch !== ' ') {
+        ctx.fillStyle = cell.c;
+        ctx.fillText(cell.ch, x * CELL_W, y * CELL_H);
+      }
+    }
+  }
+  // очистка буфера
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < COLS; x++) {
+      buffer[y][x].ch = ' '; buffer[y][x].c = '#000';
+    }
+}
+
+function renderTerrain() {
+  const x0 = Math.floor(camera.x), y0 = Math.floor(camera.y);
+  for (let sy = 0; sy < ROWS; sy++) {
+    for (let sx = 0; sx < COLS; sx++) {
+      const wx = x0 + sx, wy = y0 + sy;
+      if (wx < 0 || wy < 0 || wx >= world.w || wy >= world.h) continue;
+      const t = world.tiles[wy][wx];
+      put(sx, sy, t.ch, t.c);
+    }
+  }
+}
+
+// ---------- ЧАСТИЦЫ ----------
+const particles = [];
+class Particle {
+  constructor(x, y, ch, color, vx, vy, life, opts = {}) {
+    this.x = x; this.y = y; this.ch = ch; this.color = color;
+    this.vx = vx; this.vy = vy; this.life = life; this.maxLife = life;
+    this.gravity = opts.gravity || 0;
+    this.fade = opts.fade !== false;
+    this.scale = opts.scale || 1;
+  }
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vy += this.gravity * dt;
+    this.vx *= 0.96; this.vy *= 0.96;
+    this.life -= dt;
+  }
+  draw() {
+    const alpha = this.fade ? clamp(this.life / this.maxLife, 0, 1) : 1;
+    const sx = this.x - camera.x, sy = this.y - camera.y;
+    if (alpha > 0.3) put(sx, sy, this.ch, this.color);
+  }
+  get dead() { return this.life <= 0; }
+}
+const BLOOD_CHARS = ['·', '*', '∙', '•', '∴', '×'];
+const BLOOD_COLORS = ['#da3633', '#b62324', '#f85149', '#8e1414'];
+function spawnBlood(x, y, amount = 8, power = 1) {
+  for (let i = 0; i < amount; i++) {
+    const a = rand(0, TAU), sp = rand(2, 8) * power;
+    particles.push(new Particle(
+      x, y, pick(BLOOD_CHARS), pick(BLOOD_COLORS),
+      Math.cos(a) * sp, Math.sin(a) * sp - rand(1, 4),
+      rand(0.4, 1.1), { gravity: 14 }
+    ));
+  }
+}
+function spawnHitSpark(x, y, color = '#f0f6fc') {
+  for (let i = 0; i < 4; i++) {
+    const a = rand(0, TAU), sp = rand(3, 7);
+    particles.push(new Particle(x, y, pick(['*', '·', '＋']), color,
+      Math.cos(a) * sp, Math.sin(a) * sp, rand(0.15, 0.35)));
+  }
+}
+function spawnDeathBurst(x, y, color) {
+  for (let i = 0; i < 14; i++) {
+    const a = rand(0, TAU), sp = rand(2, 9);
+    particles.push(new Particle(x, y, pick(['*', '·', '×', '＋']), color,
+      Math.cos(a) * sp, Math.sin(a) * sp - rand(1, 3), rand(0.3, 0.8), { gravity: 10 }));
+  }
+}
+
+// ---------- ФИЗИКА ТРУПОВ ----------
+const corpses = [];
+class Corpse {
+  constructor(x, y, ch, color, vx, vy) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.ch = ch; this.color = color;
+    this.rot = 0; this.vrot = rand(-6, 6);
+    this.life = rand(6, 10);
+    this.z = 0; this.vz = rand(2, 5); // "высота" над землёй для псевдо-3D
+    this.grounded = false;
+    this.flipped = Math.random() < 0.5;
+  }
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vx *= 0.90; this.vy *= 0.90;
+    this.rot += this.vrot * dt;
+    this.vrot *= 0.92;
+    if (!this.grounded) {
+      this.vz -= 18 * dt;
+      this.z += this.vz * dt;
+      if (this.z <= 0) { this.z = 0; this.grounded = true; this.vrot *= 0.3; }
+    }
+    this.life -= dt;
+  }
+  draw() {
+    const alpha = clamp(this.life / 2, 0, 1);
+    if (alpha <= 0.15) return;
+    const sx = this.x - camera.x, sy = this.y - camera.y - this.z * 0.4;
+    // тень
+    if (this.z > 0.3) put(sx + 0.5, sy + this.z * 0.4 + 0.5, '·', '#1a1a1a');
+    const chars = this.flipped ? ['†', '‡', '×', '+”'] : ['†', '×', '‡', '+”'];
+    const ch = this.rot % TAU < Math.PI ? this.ch : pick(chars);
+    const col = alpha < 0.5 ? '#4a4a4a' : this.color;
+    if (alpha > 0.3) put(sx, sy, ch, col);
+  }
+  get dead() { return this.life <= 0; }
+}
+
+// ---------- САМОЦВЕТЫ (XP) ----------
+const gems = [];
+const GEM_TYPES = [
+  { ch: '◆', color: '#3fb950', xp: 1,  name: 'изумруд' },
+  { ch: '◆', color: '#79c0ff', xp: 2,  name: 'сапфир' },
+  { ch: '◆', color: '#d2a8ff', xp: 5,  name: 'аметист' },
+  { ch: '◆', color: '#ff7b72', xp: 8,  name: 'рубин' },
+  { ch: '◆', color: '#f0f6fc', xp: 15, name: 'алмаз' },
+];
+class Gem {
+  constructor(x, y, type) {
+    this.x = x; this.y = y;
+    this.type = type;
+    this.ch = type.ch; this.color = type.color;
+    this.bob = rand(0, TAU);
+    this.vx = rand(-2, 2); this.vy = rand(-2, 2);
+    this.magnet = false;
+  }
+  update(dt, player) {
+    this.bob += dt * 4;
+    // магнетизм
+    const d = dist(this, player);
+    if (d < 6) this.magnet = true;
+    if (this.magnet) {
+      const a = Math.atan2(player.y - this.y, player.x - this.x);
+      const sp = 14;
+      this.x += Math.cos(a) * sp * dt;
+      this.y += Math.sin(a) * sp * dt;
+    } else {
+      this.x += this.vx * dt; this.y += this.vy * dt;
+      this.vx *= 0.9; this.vy *= 0.9;
+    }
+  }
+  draw() {
+    const sx = this.x - camera.x;
+    const sy = this.y - camera.y + Math.sin(this.bob) * 0.3;
+    put(sx, sy, this.ch, this.color);
+    // блеск
+    if (Math.sin(this.bob * 2) > 0.85) put(sx - 0.5, sy - 0.5, '·', '#ffffff');
+  }
+  get dead() { return false; }
+}
+function dropGems(x, y, tier) {
+  // tier 0..4 — чем выше, тем лучше дроп
+  const count = randInt(1, 2 + tier);
+  for (let i = 0; i < count; i++) {
+    let t;
+    const r = Math.random();
+    if (tier >= 4 && r < 0.15) t = GEM_TYPES[4];
+    else if (tier >= 3 && r < 0.3) t = GEM_TYPES[3];
+    else if (tier >= 2 && r < 0.45) t = GEM_TYPES[2];
+    else if (r < 0.6) t = GEM_TYPES[1];
+    else t = GEM_TYPES[0];
+    gems.push(new Gem(x + rand(-0.5, 0.5), y + rand(-0.5, 0.5), t));
+  }
+}
+
+// ---------- ИГРОК ----------
+const player = {
+  x: 0, y: 0,
+  hp: 100, maxHp: 100,
+  speed: 9,
+  level: 1, xp: 0, xpNext: 10,
+  dmg: 10, attackRate: 2.5, // атак в секунду
+  attackCd: 0,
+  range: 7,
+  critChance: 0.05, critMult: 2,
+  armor: 0,
+  dashCd: 0, dashing: 0, dashDir: { x: 0, y: 0 },
+  pickupRange: 2.5,
+  facing: 1,
+  walkPhase: 0,
+  alive: true,
+  kills: 0,
+};
+
+const UPGRADES = [
+  { id: 'dmg',   name: 'Острые символы', desc: '+25% урона по атаке', rarity: 'common', apply: () => player.dmg *= 1.25 },
+  { id: 'rate',  name: 'Быстрый палец',  desc: '+20% скорости атаки', rarity: 'common', apply: () => player.attackRate *= 1.2 },
+  { id: 'hp',    name: 'Крепкая оболочка', desc: '+30 макс. HP и исцеление', rarity: 'common', apply: () => { player.maxHp += 30; player.hp = player.maxHp; } },
+  { id: 'speed', name: 'Лёгкие ноги',    desc: '+15% скорости движения', rarity: 'common', apply: () => player.speed *= 1.15 },
+  { id: 'range', name: 'Дальний прицел', desc: '+2 к дальности атаки', rarity: 'common', apply: () => player.range += 2 },
+  { id: 'crit',  name: 'Меткое око',     desc: '+10% шанс крита', rarity: 'rare', apply: () => player.critChance += 0.1 },
+  { id: 'critd', name: 'Смертельный удар', desc: '+50% множитель крита', rarity: 'rare', apply: () => player.critMult += 0.5 },
+  { id: 'armor', name: 'Символьная броня', desc: '+2 брони (снижение урона)', rarity: 'rare', apply: () => player.armor += 2 },
+  { id: 'magnet',name: 'Притяжение камней', desc: '+3 к радиусу подбора', rarity: 'rare', apply: () => player.pickupRange += 3 },
+  { id: 'dash',  name: 'Фазовый шаг',    desc: 'Dash восстанавливается в 2 раза быстрее', rarity: 'epic', apply: () => { player.dashRecharge = (player.dashRecharge || 1) * 2; } },
+  { id: 'lifesteal', name: 'Вампиризм',  desc: '5% урона возвращается в HP', rarity: 'epic', apply: () => player.lifesteal = (player.lifesteal || 0) + 0.05 },
+  { id: 'thorns',name: 'Шипастая аура',  desc: 'Отражать 5 урона атакующим', rarity: 'epic', apply: () => player.thorns = (player.thorns || 0) + 5 },
+];
+
+function playerAttack() {
+  if (player.attackCd > 0 || !player.alive) return;
+  player.attackCd = 1 / player.attackRate;
+  const mx = mouse.worldX, my = mouse.worldY;
+  const ang = Math.atan2(my - player.y, mx - player.x);
+  player.facing = Math.cos(ang) >= 0 ? 1 : -1;
+  // волна символов в направлении курсора
+  const range = player.range;
+  const arc = 0.9; // радианы
+  let hitAny = false;
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const d = dist(player, e);
+    if (d > range) continue;
+    const ea = Math.atan2(e.y - player.y, e.x - player.x);
+    let diff = Math.abs(ea - ang);
+    if (diff > Math.PI) diff = TAU - diff;
+    if (diff > arc) continue;
+    const crit = Math.random() < player.critChance;
+    const dmg = player.dmg * (crit ? player.critMult : 1);
+    damageEnemy(e, dmg, crit);
+    hitAny = true;
+    if (player.lifesteal) player.hp = Math.min(player.maxHp, player.hp + dmg * player.lifesteal);
+  }
+  // визуальная волна
+  for (let i = 0; i < 8; i++) {
+    const a = ang + rand(-arc, arc) * 0.7;
+    const r = rand(1, range);
+    particles.push(new Particle(
+      player.x + Math.cos(a) * r, player.y + Math.sin(a) * r,
+      pick(['*', '·', '＋', '×']), '#f0f6fc',
+      Math.cos(a) * 3, Math.sin(a) * 3, 0.18
+    ));
+  }
+  if (hitAny) spawnHitSpark(mx, my);
+}
+
+function playerDash() {
+  if (player.dashCd > 0 || !player.alive) return;
+  const recharge = player.dashRecharge || 1;
+  player.dashCd = 2 / recharge;
+  player.dashing = 0.18;
+  let dx = keys['w'] || keys['arrowup'] ? 0 : keys['s'] || keys['arrowdown'] ? 0 : 0;
+  let dy = 0;
+  if (keys['w'] || keys['arrowup']) dy -= 1;
+  if (keys['s'] || keys['arrowdown']) dy += 1;
+  if (keys['a'] || keys['arrowleft']) dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+  if (dx === 0 && dy === 0) { dx = player.facing; }
+  const l = Math.hypot(dx, dy) || 1;
+  player.dashDir = { x: dx / l, y: dy / l };
+  for (let i = 0; i < 6; i++) {
+    particles.push(new Particle(player.x, player.y, '·', '#79c0ff',
+      rand(-2, 2), rand(-2, 2), 0.3));
+  }
+}
+
+function updatePlayer(dt) {
+  if (!player.alive) return;
+  player.attackCd = Math.max(0, player.attackCd - dt);
+  player.dashCd = Math.max(0, player.dashCd - dt);
+  
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup']) dy -= 1;
+  if (keys['s'] || keys['arrowdown']) dy += 1;
+  if (keys['a'] || keys['arrowleft']) dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+  
+  if (player.dashing > 0) {
+    player.dashing -= dt;
+    const sp = 32;
+    moveEntity(player, player.dashDir.x * sp * dt, player.dashDir.y * sp * dt);
+    if (Math.random() < 0.5)
+      particles.push(new Particle(player.x, player.y, '·', '#79c0ff', 0, 0, 0.25));
+  } else if (dx !== 0 || dy !== 0) {
+    const l = Math.hypot(dx, dy);
+    dx /= l; dy /= l;
+    player.walkPhase += dt * 10;
+    if (dx !== 0) player.facing = dx > 0 ? 1 : -1;
+    moveEntity(player, dx * player.speed * dt, dy * player.speed * dt);
+    // трава прогибается — частицы травы
+    if (Math.random() < 0.3) {
+      const wx = Math.floor(player.x), wy = Math.floor(player.y) + 0.5;
+      const t = world.tiles[wy] && world.tiles[wy][wx];
+      if (t && (t.t === 'grass' || t.t === 'tall' || t.t === 'flower')) {
+        particles.push(new Particle(player.x + rand(-0.3, 0.3), player.y + 0.4,
+          pick(['"', "'", ',']), t.c, rand(-1, 1), rand(-2, -0.5), 0.4, { gravity: 6 }));
+      }
+    }
+  } else {
+    player.walkPhase += dt * 2;
+  }
+  // автоатака по зажатой ЛКМ
+  if (mouse.down) playerAttack();
+  updateCamera(player);
+}
+
+function moveEntity(e, dx, dy) {
+  const nx = e.x + dx, ny = e.y + dy;
+  if (!isSolid(nx, e.y)) e.x = nx;
+  if (!isSolid(e.x, ny)) e.y = ny;
+  e.x = clamp(e.x, 1, world.w - 2);
+  e.y = clamp(e.y, 1, world.h - 2);
+}
+
+function drawPlayer() {
+  const sx = player.x - camera.x;
+  const sy = player.y - camera.y;
+  const bob = Math.sin(player.walkPhase) * 0.15;
+  // тень
+  put(sx + 0.5, sy + 0.6, '·', '#1a1a1a');
+  // тело: псевдо-3D — голова над телом
+  const headCh = player.facing > 0 ? '☻' : '☺';
+  const bodyCh = Math.sin(player.walkPhase) > 0 ? 'Φ' : 'ψ';
+  if (player.dashing > 0) {
+    put(sx, sy - 1 + bob, '☻', '#79c0ff');
+    put(sx, sy + bob, 'Φ', '#79c0ff');
+  } else {
+    put(sx, sy - 1 + bob, headCh, '#f0f6fc');
+    put(sx, sy + bob, bodyCh, '#7ee787');
+  }
+  // оружие в сторону курсора
+  const mx = mouse.worldX, my = mouse.worldY;
+  const ang = Math.atan2(my - player.y, mx - player.x);
+  const wx = sx + Math.cos(ang) * 0.8, wy = sy + Math.sin(ang) * 0.5 - 0.5 + bob;
+  put(wx, wy, '⚔', '#e3b341');
+}
+
+// ---------- ВРАГИ ----------
+const enemies = [];
+const ENEMY_TYPES = [
+  { id: 'grunt', name: 'Странник', ch: '☻', color: '#8b949e', hp: 20, dmg: 6, speed: 3.2, xpTier: 0, minTime: 0 },
+  { id: 'robot', name: 'Робот',    ch: '☼', color: '#79c0ff', hp: 35, dmg: 8, speed: 2.6, xpTier: 1, minTime: 90 },
+  { id: 'spider',name: 'Паук',     ch: '⋈', color: '#d2a8ff', hp: 25, dmg: 10, speed: 4.5, xpTier: 1, minTime: 240 },
+  { id: 'flyer', name: 'Летун',    ch: '⌁', color: '#ff7b72', hp: 18, dmg: 7, speed: 5.5, xpTier: 2, minTime: 420, flying: true },
+  { id: 'brute', name: 'Громила',  ch: '☠', color: '#f85149', hp: 80, dmg: 16, speed: 2.2, xpTier: 3, minTime: 600 },
+];
+
+class Enemy {
+  constructor(type, x, y, scale = 1) {
+    this.type = type;
+    this.x = x; this.y = y;
+    this.maxHp = Math.round(type.hp * scale);
+    this.hp = this.maxHp;
+    this.dmg = type.dmg * (1 + (scale - 1) * 0.5);
+    this.speed = type.speed;
+    this.ch = type.ch; this.color = type.color;
+    this.xpTier = type.xpTier;
+    this.alive = true;
+    this.attackCd = 0;
+    this.hitFlash = 0;
+    this.wobble = rand(0, TAU);
+    this.knockback = { x: 0, y: 0 };
+    this.flying = !!type.flying;
+    this.z = this.flying ? rand(1, 2) : 0;
+  }
+  update(dt) {
+    if (!this.alive) return;
+    this.wobble += dt * 6;
+    this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
+    this.attackCd = Math.max(0, this.attackCd - dt);
+    // нокбэк
+    this.x += this.knockback.x * dt;
+    this.y += this.knockback.y * dt;
+    this.knockback.x *= 0.85; this.knockback.y *= 0.85;
+    // движение к игроку
+    if (player.alive) {
+      const d = dist(this, player);
+      if (d > 0.8) {
+        const a = Math.atan2(player.y - this.y, player.x - this.x);
+        const sp = this.speed * (this.flying ? 1 + Math.sin(this.wobble) * 0.15 : 1);
+        const nx = this.x + Math.cos(a) * sp * dt;
+        const ny = this.y + Math.sin(a) * sp * dt;
+        if (this.flying || !isSolid(nx, this.y)) this.x = nx;
+        if (this.flying || !isSolid(this.x, ny)) this.y = ny;
+      }
+      // атака в контакте
+      if (d < 1.2 && this.attackCd <= 0) {
+        this.attackCd = 1;
+        damagePlayer(this.dmg);
+        if (player.thorns) damageEnemy(this, player.thorns, false);
+      }
+    }
+  }
+  draw() {
+    if (!this.alive) return;
+    const sx = this.x - camera.x;
+    const sy = this.y - camera.y - this.z * 0.4;
+    const bob = this.flying ? Math.sin(this.wobble) * 0.3 : Math.sin(this.wobble * 0.5) * 0.1;
+    // тень
+    if (this.flying || this.z > 0) put(sx + 0.5, this.y - camera.y + 0.5, '·', '#1a1a1a');
+    const col = this.hitFlash > 0 ? '#ffffff' : this.color;
+    const ch = Math.sin(this.wobble) > 0.7 ? this.ch : this.ch;
+    put(sx, sy + bob, ch, col);
+    // полоска HP над элитками/боссами
+    if (this.maxHp > 60 && this.hp < this.maxHp) {
+      const w = 2;
+      const filled = Math.ceil(w * this.hp / this.maxHp);
+      for (let i = 0; i < w; i++)
+        put(sx - 1 + i, sy - 1 + bob, i < filled ? '▮' : '▯', i < filled ? '#f85149' : '#3d2028');
+    }
+  }
+  get dead() { return !this.alive; }
+}
+
+function damageEnemy(e, dmg, crit) {
+  e.hp -= dmg;
+  e.hitFlash = 1;
+  spawnBlood(e.x, e.y, crit ? 14 : 6, crit ? 1.5 : 1);
+  // нокбэк
+  const a = Math.atan2(e.y - player.y, e.x - player.x);
+  e.knockback.x += Math.cos(a) * (crit ? 14 : 7);
+  e.knockback.y += Math.sin(a) * (crit ? 14 : 7);
+  if (crit) {
+    particles.push(new Particle(e.x, e.y - 0.5, '!', '#f0f6fc', 0, -3, 0.5));
+  }
+  if (e.hp <= 0 && e.alive) killEnemy(e);
+}
+
+function killEnemy(e) {
+  e.alive = false;
+  player.kills++;
+  spawnDeathBurst(e.x, e.y, e.color);
+  spawnBlood(e.x, e.y, 20, 1.6);
+  // труп с физикой
+  const angles = ['†', '×', '‡', '+”', 'ψ'];
+  corpses.push(new Corpse(e.x, e.y, pick(angles), e.color,
+    rand(-4, 4), rand(-4, 4)));
+  // дроп самоцветов
+  dropGems(e.x, e.y, e.xpTier);
+  // boss?
+  if (e.isBoss) {
+    for (let i = 0; i < 6; i++) dropGems(e.x + rand(-1, 1), e.y + rand(-1, 1), 4);
+    addLog(`☠ БOSS побеждён!`);
+    boss = null;
+    document.getElementById('boss-bar').classList.remove('active');
+  }
+}
+
+function damagePlayer(dmg) {
+  if (!player.alive) return;
+  const real = Math.max(1, dmg - player.armor);
+  player.hp -= real;
+  spawnBlood(player.x, player.y, 5, 0.8);
+  if (player.hp <= 0) {
+    player.hp = 0;
+    player.alive = false;
+    endGame(false);
+  }
+}
+
+// ---------- БОССЫ ----------
+let boss = null;
+const BOSS_TYPES = [
+  { name: 'КАМЕННЫЙ ГОЛЕМ', ch: '⬢', color: '#8b949e', hp: 400, dmg: 20, speed: 1.8,
+    attacks: ['slam', 'ring'], tier: 0 },
+  { name: 'НЕОНОВЫЙ РОБОТ', ch: '☢', color: '#79c0ff', hp: 550, dmg: 24, speed: 2.4,
+    attacks: ['dash', 'ring', 'summon'], tier: 1 },
+  { name: 'ПАУК-КОРОЛЕВА', ch: '⋈', color: '#d2a8ff', hp: 700, dmg: 28, speed: 3.2,
+    attacks: ['summon', 'ring', 'dash'], tier: 2 },
+  { name: 'ТЬМА-ЛЕТУН', ch: '⌁', color: '#ff7b72', hp: 900, dmg: 32, speed: 4,
+    attacks: ['dash', 'slam', 'ring', 'summon'], tier: 3 },
+];
+
+class Boss extends Enemy {
+  constructor(type, x, y, scale) {
+    super({ ...type, xpTier: 4, flying: false }, x, y, scale);
+    this.isBoss = true;
+    this.name = type.name;
+    this.attacks = type.attacks;
+    this.specialCd = 3;
+    this.phase = 0;
+    this.ch = type.ch; this.color = type.color;
+  }
+  update(dt) {
+    if (!this.alive) return;
+    this.wobble += dt * 4;
+    this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
+    this.attackCd = Math.max(0, this.attackCd - dt);
+    this.specialCd -= dt;
+    // движение к игроку
+    if (player.alive) {
+      const d = dist(this, player);
+      if (d > 1.5) {
+        const a = Math.atan2(player.y - this.y, player.x - this.x);
+        const nx = this.x + Math.cos(a) * this.speed * dt;
+        const ny = this.y + Math.sin(a) * this.speed * dt;
+        if (!isSolid(nx, this.y)) this.x = nx;
+        if (!isSolid(this.x, ny)) this.y = ny;
+      }
+      if (d < 1.8 && this.attackCd <= 0) {
+        this.attackCd = 1.2;
+        damagePlayer(this.dmg);
+      }
+      // специальные атаки
+      if (this.specialCd <= 0) {
+        this.specialCd = rand(3, 5);
+        this.doSpecial(pick(this.attacks));
+      }
+    }
+  }
+  doSpecial(kind) {
+    addLog(`⚠ ${this.name}: ${kind === 'ring' ? 'кольцо шока' : kind === 'dash' ? 'рывок' : kind === 'summon' ? 'призыв мобов' : 'уддар'}!`);
+    if (kind === 'ring') {
+      // кольцо частиц, расходящееся от босса
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * TAU;
+        particles.push(new Particle(this.x, this.y, '×', this.color,
+          Math.cos(a) * 10, Math.sin(a) * 10, 0.8));
+      }
+      // урон по площади
+      if (dist(this, player) < 5) damagePlayer(this.dmg * 0.6);
+    } else if (kind === 'dash') {
+      const a = Math.atan2(player.y - this.y, player.x - this.x);
+      this.knockback.x = Math.cos(a) * 40;
+      this.knockback.y = Math.sin(a) * 40;
+      for (let i = 0; i < 10; i++)
+        particles.push(new Particle(this.x, this.y, '·', this.color, rand(-3, 3), rand(-3, 3), 0.4));
+    } else if (kind === 'summon') {
+      for (let i = 0; i < 4; i++) {
+        const a = rand(0, TAU);
+        const ex = this.x + Math.cos(a) * 3, ey = this.y + Math.sin(a) * 3;
+        const t = pick(ENEMY_TYPES.filter(t => t.minTime <= gameTime));
+        enemies.push(new Enemy(t, ex, ey, 1 + gameTime / 600));
+      }
+    } else if (kind === 'slam') {
+      for (let i = 0; i < 20; i++) {
+        const a = rand(0, TAU), r = rand(1, 4);
+        particles.push(new Particle(this.x + Math.cos(a) * r, this.y + Math.sin(a) * r,
+          '▲', '#8b949e', 0, -rand(2, 5), 0.6, { gravity: 12 }));
+      }
+      if (dist(this, player) < 4) damagePlayer(this.dmg * 0.8);
+    }
+  }
+  draw() {
+    if (!this.alive) return;
+    const sx = this.x - camera.x, sy = this.y - camera.y;
+    const pulse = Math.sin(this.wobble) * 0.2;
+    put(sx + 0.5, sy + 0.7, '·', '#1a1a1a');
+    const col = this.hitFlash > 0 ? '#ffffff' : this.color;
+    put(sx, sy - 1 + pulse, this.ch, col);
+    put(sx, sy + pulse, this.ch, col);
+    put(sx - 1, sy + pulse, '│', col);
+    put(sx + 1, sy + pulse, '│', col);
+  }
+}
+
+function spawnBoss() {
+  const idx = Math.min(Math.floor(gameTime / 180), BOSS_TYPES.length - 1);
+  const t = BOSS_TYPES[idx];
+  const scale = 1 + gameTime / 240;
+  // спавн в стороне от игрока
+  const a = rand(0, TAU);
+  const bx = clamp(player.x + Math.cos(a) * 25, 5, world.w - 5);
+  const by = clamp(player.y + Math.sin(a) * 25, 5, world.h - 5);
+  boss = new Boss(t, bx, by, scale);
+  enemies.push(boss);
+  document.getElementById('boss-bar').classList.add('active');
+  document.getElementById('boss-name').textContent = `☠ ${t.name}`;
+  addLog(`☠ ПОЯВИЛСЯ БOSS: ${t.name}!`);
+}
+
+// ---------- ТОРГОВЕЦ ----------
+let trader = null;
+function spawnTrader() {
+  // случайное место далеко от старта
+  let tx, ty, tries = 0;
+  do {
+    tx = randInt(15, world.w - 15);
+    ty = randInt(15, world.h - 15);
+    tries++;
+  } while ((isSolid(tx, ty) || dist({ x: tx, y: ty }, player) < 40) && tries < 100);
+  trader = { x: tx, y: ty, ch: '♨', color: '#e3b341', found: false };
+  addLog(`♨ Где-то на карте появился торговец...`);
+}
+function drawTrader() {
+  if (!trader || trader.found) return;
+  const sx = trader.x - camera.x, sy = trader.y - camera.y;
+  if (sx < -2 || sy < -2 || sx > COLS + 2 || sy > ROWS + 2) return;
+  put(sx, sy, trader.ch, trader.color);
+  if (Math.sin(gameTime * 3) > 0) put(sx, sy - 1, '!', '#e3b341');
+  if (dist(trader, player) < 2) {
+    trader.found = true;
+    addLog(`♨ Торговец: "Держи бонус! +50 HP"`);
+    player.hp = Math.min(player.maxHp, player.hp + 50);
+    for (let i = 0; i < 20; i++) {
+      const a = rand(0, TAU);
+      particles.push(new Particle(trader.x, trader.y, '★', '#e3b341',
+        Math.cos(a) * 5, Math.sin(a) * 5, 0.8));
+    }
+  }
+}
+
+// ---------- СПАВН-ДИРЕКТОР ----------
+let gameTime = 0;
+let spawnTimer = 0;
+let bossTimer = 0;
+let nextBossIn = BOSS_INTERVAL;
+
+function updateDirector(dt) {
+  gameTime += dt;
+  spawnTimer -= dt;
+  bossTimer += dt;
+  
+  // прогрессивный спавн
+  const difficulty = gameTime / 60; // минуты
+  const maxEnemies = Math.min(10 + Math.floor(difficulty * 8), 60);
+  const spawnRate = Math.max(0.15, 1.2 - difficulty * 0.07); // секунды между спавнами
+  
+  if (spawnTimer <= 0 && enemies.filter(e => e.alive && !e.isBoss).length < maxEnemies) {
+    spawnTimer = spawnRate * rand(0.7, 1.3);
+    const available = ENEMY_TYPES.filter(t => t.minTime <= gameTime);
+    // веса: чем позже, тем чаще сильные
+    const t = pick(available);
+    const scale = 1 + gameTime / 300;
+    const a = rand(0, TAU);
+    const r = rand(20, 35);
+    const ex = clamp(player.x + Math.cos(a) * r, 2, world.w - 3);
+    const ey = clamp(player.y + Math.sin(a) * r, 2, world.h - 3);
+    if (!isSolid(ex, ey)) enemies.push(new Enemy(t, ex, ey, scale));
+  }
+  
+  // босс
+  if (bossTimer >= nextBossIn && !boss) {
+    spawnBoss();
+    nextBossIn += BOSS_INTERVAL;
+  }
+  
+  // победа
+  if (gameTime >= SURVIVE_TIME && player.alive) endGame(true);
+}
+
+// ---------- УРОВНИ И АПГРЕЙДЫ ----------
+let pendingLevelUps = 0;
+let gamePaused = false;
+
+function gainXp(amount) {
+  player.xp += amount;
+  while (player.xp >= player.xpNext) {
+    player.xp -= player.xpNext;
+    player.level++;
+    player.xpNext = Math.round(player.xpNext * 1.35 + 5);
+    player.maxHp += 5;
+    player.hp = Math.min(player.maxHp, player.hp + 10);
+    pendingLevelUps++;
+  }
+  if (pendingLevelUps > 0 && !gamePaused) showLevelUp();
+}
+
+function showLevelUp() {
+  gamePaused = true;
+  document.getElementById('lu-level').textContent = player.level;
+  const list = document.getElementById('upg-list');
+  list.innerHTML = '';
+  // 3 случайных апгрейда
+  const pool = [...UPGRADES];
+  const choices = [];
+  for (let i = 0; i < 3 && pool.length; i++) {
+    choices.push(pool.splice(randInt(0, pool.length - 1), 1)[0]);
+  }
+  for (const up of choices) {
+    const div = document.createElement('div');
+    div.className = 'upg';
+    div.innerHTML = `<div class="uname">${up.name}</div>
+      <div class="udesc">${up.desc}</div>
+      <div class="urarity rarity-${up.rarity}">${up.rarity === 'common' ? 'обычная' : up.rarity === 'rare' ? 'редкая' : 'эпичная'}</div>`;
+    div.onclick = () => {
+      up.apply();
+      pendingLevelUps--;
+      document.getElementById('overlay').classList.add('hidden');
+      document.getElementById('panel-levelup').style.display = 'none';
+      gamePaused = false;
+      if (pendingLevelUps > 0) showLevelUp();
+    };
+    list.appendChild(div);
+  }
+  document.getElementById('overlay').classList.remove('hidden');
+  document.getElementById('panel-levelup').style.display = 'block';
+  document.getElementById('panel-start').style.display = 'none';
+  document.getElementById('panel-end').style.display = 'none';
+}
+
+// ---------- ЛОГ ----------
+const logLines = [];
+function addLog(msg) {
+  logLines.push({ msg, t: gameTime });
+  if (logLines.length > 5) logLines.shift();
+  renderLog();
+}
+function renderLog() {
+  const el = document.getElementById('msg-log');
+  el.innerHTML = logLines.map(l => `<div>${l.msg}</div>`).join('');
+}
+
+// ---------- ВВОД ----------
+const keys = {};
+const mouse = { x: 0, y: 0, worldX: 0, worldY: 0, down: false };
+
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === ' ') { playerDash(); e.preventDefault(); }
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+cv.addEventListener('mousemove', e => {
+  const rect = cv.getBoundingClientRect();
+  const scaleX = CV_W / rect.width;
+  const scaleY = CV_H / rect.height;
+  mouse.x = (e.clientX - rect.left) * scaleX / CELL_W;
+  mouse.y = (e.clientY - rect.top) * scaleY / CELL_H;
+  mouse.worldX = mouse.x + camera.x;
+  mouse.worldY = mouse.y + camera.y;
+});
+cv.addEventListener('mousedown', () => { mouse.down = true; });
+window.addEventListener('mouseup', () => { mouse.down = false; });
+
+// ---------- HUD ----------
+function updateHUD() {
+  document.getElementById('hp-text').textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
+  document.getElementById('hpfill').style.width = `${clamp(player.hp / player.maxHp * 100, 0, 100)}%`;
+  document.getElementById('lvl-text').textContent = player.level;
+  document.getElementById('xpfill').style.width = `${clamp(player.xp / player.xpNext * 100, 0, 100)}%`;
+  const m = Math.floor(gameTime / 60), s = Math.floor(gameTime % 60);
+  document.getElementById('time-text').textContent =
+    `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  document.getElementById('mob-text').textContent = enemies.filter(e => e.alive).length;
+  if (boss && boss.alive) {
+    document.getElementById('boss-hpfill').style.width = `${clamp(boss.hp / boss.maxHp * 100, 0, 100)}%`;
+  }
+}
+
+// ---------- ИГРОВОЙ ЦИКЛ ----------
+let lastTime = 0;
+let running = false;
+
+function gameLoop(t) {
+  if (!running) return;
+  const dt = Math.min((t - lastTime) / 1000, 0.05);
+  lastTime = t;
+  
+  if (!gamePaused && player.alive) {
+    updatePlayer(dt);
+    updateDirector(dt);
+    
+    for (const e of enemies) e.update(dt);
+    for (const g of gems) {
+      g.update(dt, player);
+      if (dist(g, player) < player.pickupRange) {
+        gainXp(g.type.xp);
+        g.dead = true;
+        particles.push(new Particle(g.x, g.y, '★', g.color, 0, -2, 0.4));
+      }
+    }
+    for (const p of particles) p.update(dt);
+    for (const c of corpses) c.update(dt);
+    drawTrader();
+  }
+  
+  // очистка мёртвых
+  for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
+  for (let i = gems.length - 1; i >= 0; i--) if (gems[i].dead) gems.splice(i, 1);
+  for (let i = particles.length - 1; i >= 0; i--) if (particles[i].dead) particles.splice(i, 1);
+  for (let i = corpses.length - 1; i >= 0; i--) if (corpses[i].dead) corpses.splice(i, 1);
+  
+  // рендер
+  renderTerrain();
+  // самоцветы
+  for (const g of gems) g.draw();
+  // трупы
+  for (const c of corpses) c.draw();
+  // враги
+  for (const e of enemies) e.draw();
+  // торговец
+  if (trader && !trader.found) drawTrader();
+  // игрок
+  if (player.alive) drawPlayer();
+  // частицы
+  for (const p of particles) p.draw();
+  flush();
+  updateHUD();
+  
+  requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  generateWorld();
+  player.x = Math.floor(world.w / 2);
+  player.y = Math.floor(world.h / 2);
+  updateCamera(player);
+  spawnTrader();
+  document.getElementById('overlay').classList.add('hidden');
+  document.getElementById('panel-start').style.display = 'block';
+  running = true;
+  lastTime = performance.now();
+  requestAnimationFrame(gameLoop);
+  addLog('Выживи 15 минут. Удачи!');
+}
+
+function endGame(won) {
+  running = false;
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  document.getElementById('panel-start').style.display = 'none';
+  document.getElementById('panel-levelup').style.display = 'none';
+  const end = document.getElementById('panel-end');
+  end.style.display = 'block';
+  document.getElementById('end-title').textContent = won ? '♛ ПОБЕДА!' : '☠ ВЫ ПОГИБЛИ';
+  document.getElementById('end-title').style.color = won ? '#7ee787' : '#ff7b72';
+  const m = Math.floor(gameTime / 60), s = Math.floor(gameTime % 60);
+  document.getElementById('end-stats').innerHTML =
+    `Прожил: ${m}:${String(s).padStart(2, '0')}<br>` +
+    `Убийств: ${player.kills}<br>` +
+    `Уровень: ${player.level}`;
+}
+
+// стартовый рендер фона
+generateWorld();
+player.x = Math.floor(world.w / 2);
+player.y = Math.floor(world.h / 2);
+updateCamera(player);
+renderTerrain();
+flush();
+</script>
+</body>
+</html>
